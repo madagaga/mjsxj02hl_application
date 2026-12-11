@@ -29,7 +29,9 @@
 
 #define RTSP_RX_SIZE          2048   // one RTSP request (+ interleaved RTCP)
 #define RTSP_TX_SIZE          4096   // one reply, or the rest of a partly sent packet
-#define RTSP_MAX_PAYLOAD      1400   // RTP payload, fits a WiFi MTU
+#define RTSP_PAYLOAD_DEFAULT  1200   // RTP payload when the config gives none
+#define RTSP_PAYLOAD_MIN      500
+#define RTSP_PAYLOAD_LIMIT    1400   // fits a WiFi MTU
 #define RTSP_HEADER_MAX       20     // interleave (4) + RTP (12) + FU header (3)
 #define RTSP_BATCH            32     // RTP packets per writev
 #define RTSP_TIMEOUT_S        60     // session timeout advertised to clients
@@ -101,6 +103,7 @@ typedef struct {
 static session_t g_sessions[RTSP_SERVER_MAX_SESSIONS];
 static client_t  g_clients[RTSP_SERVER_MAX_CLIENTS];
 static rtsp_server_config_t g_config;
+static uint32_t  g_payload_max = RTSP_PAYLOAD_DEFAULT;  // max RTP payload, FU header included
 static char      g_username[64];
 static char      g_password[64];
 static bool      g_auth = false;
@@ -227,7 +230,7 @@ static bool packet_build(const track_t *t, const rtsp_stream_t *s, packet_t *p) 
         p->pts = nal->pts;
         p->counted = false;
 
-        if (s->codec == RTSP_CODEC_PCMA || size <= RTSP_MAX_PAYLOAD) {
+        if (s->codec == RTSP_CODEC_PCMA || size <= g_payload_max) {
             p->payload = data;
             p->payload_size = size;
             last = true;
@@ -235,7 +238,7 @@ static bool packet_build(const track_t *t, const rtsp_stream_t *s, packet_t *p) 
             // FU-A: the NAL header byte is carried in the FU indicator/header
             uint32_t start = t->frag ? t->frag : 1;
             uint32_t chunk = size - start;
-            if (chunk > RTSP_MAX_PAYLOAD - 2) chunk = RTSP_MAX_PAYLOAD - 2;
+            if (chunk > g_payload_max - 2) chunk = g_payload_max - 2;
             last = (start + chunk == size);
             h[0] = (uint8_t)((data[0] & 0xe0) | 28);
             h[1] = (uint8_t)((t->frag == 0 ? 0x80 : 0) | (last ? 0x40 : 0) | (data[0] & 0x1f));
@@ -247,7 +250,7 @@ static bool packet_build(const track_t *t, const rtsp_stream_t *s, packet_t *p) 
             // H.265 FU (type 49): 2-byte payload header + 1-byte FU header
             uint32_t start = t->frag ? t->frag : 2;
             uint32_t chunk = size - start;
-            if (chunk > RTSP_MAX_PAYLOAD - 3) chunk = RTSP_MAX_PAYLOAD - 3;
+            if (chunk > g_payload_max - 3) chunk = g_payload_max - 3;
             last = (start + chunk == size);
             h[0] = (uint8_t)((data[0] & 0x81) | (49 << 1));
             h[1] = data[1];
@@ -1130,6 +1133,9 @@ bool rtsp_server_start(const rtsp_server_config_t *config, const rtsp_session_co
     if (g_running || !config || !sessions || count <= 0 || count > RTSP_SERVER_MAX_SESSIONS) return false;
 
     g_config = *config;
+    g_payload_max = config->payload_max ? config->payload_max : RTSP_PAYLOAD_DEFAULT;
+    if (g_payload_max < RTSP_PAYLOAD_MIN) g_payload_max = RTSP_PAYLOAD_MIN;
+    if (g_payload_max > RTSP_PAYLOAD_LIMIT) g_payload_max = RTSP_PAYLOAD_LIMIT;
     snprintf(g_username, sizeof(g_username), "%s", config->username ? config->username : "");
     snprintf(g_password, sizeof(g_password), "%s", config->password ? config->password : "");
     g_auth = g_username[0] || g_password[0];

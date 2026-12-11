@@ -78,6 +78,7 @@ typedef struct {
         char *password;
         char *primary_name;
         char *secondary_name;
+        int rtp_payload_max;
     } rtsp;
     
     // [mqtt]

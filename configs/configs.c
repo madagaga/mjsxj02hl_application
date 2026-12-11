@@ -66,6 +66,7 @@ APPLICATION_CONFIGURATION APP_CFG = {
     .rtsp.password                = "",                                     // Password
     .rtsp.primary_name            = "primary",                              // Name of the primary channel
     .rtsp.secondary_name          = "secondary",                            // Name of the secondary channel
+    .rtsp.rtp_payload_max         = 1200,                                   // Max RTP payload in bytes, FU header included (500-1400)
     
     // [mqtt]
     .mqtt.enable                  = false,                                  // Enable MQTT client
@@ -203,6 +204,8 @@ static int parser_handler(void* cfg, const char *section, const char *name, cons
         config->rtsp.primary_name = strdup(value);
     } else if(MATCH("rtsp", "secondary_name")) {
         config->rtsp.secondary_name = strdup(value);
+    } else if(MATCH("rtsp", "rtp_payload_max")) {
+        config->rtsp.rtp_payload_max = atoi(value);
     // Obsolete [rtsp] keys, still accepted so that existing configuration
     // files load cleanly: the server is unicast only and always splits
     // encoder packs into NAL units
@@ -278,6 +281,9 @@ static void configs_validate(APPLICATION_CONFIGURATION *c) {
     clamp_int("alarm.motion_sens", &c->alarm.motion_sens, 1, 255);
     clamp_int("alarm.humanoid_sens", &c->alarm.humanoid_sens, 1, 255);
     clamp_int("rtsp.port", &c->rtsp.port, 1, 65535);
+    // 1400 keeps a packet within a WiFi MTU; 1100-1200 leaves room for SRTP and
+    // header extensions when the stream is relayed as is to WebRTC
+    clamp_int("rtsp.rtp_payload_max", &c->rtsp.rtp_payload_max, 500, 1400);
     clamp_int("mqtt.port", &c->mqtt.port, 1, 65535);
     clamp_int("mqtt.qos", &c->mqtt.qos, 0, 2);
     // A zero or negative interval would turn a wait loop into a busy loop

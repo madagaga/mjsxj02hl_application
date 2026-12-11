@@ -81,6 +81,7 @@ bool rtsp_init() {
             .port = (uint16_t)APP_CFG.rtsp.port,
             .username = APP_CFG.rtsp.username,
             .password = APP_CFG.rtsp.password,
+            .payload_max = (uint16_t)APP_CFG.rtsp.rtp_payload_max,
             .key_frame_needed = key_frame_needed,
         };
         if ((result = rtsp_server_start(&config, sessions, count))) LOGGER(LOGGER_LEVEL_DEBUG, "%s success.", "rtsp_server_start()");

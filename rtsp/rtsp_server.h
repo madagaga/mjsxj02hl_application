@@ -33,6 +33,7 @@ typedef struct {
     uint16_t    port;
     const char *username;           // Digest auth when username or password is set
     const char *password;
+    uint16_t    payload_max;        // max RTP payload, FU header included (0: default)
     // Called from the network thread when a client starts playing and no
     // key frame is buffered yet (e.g. request an IDR from the encoder)
     void (*key_frame_needed)(int session);
