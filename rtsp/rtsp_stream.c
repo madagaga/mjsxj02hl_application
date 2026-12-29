@@ -178,7 +178,20 @@ static bool push_nal(rtsp_stream_t *s, const uint8_t *nal, size_t size, uint64_t
     }
     if (!keep) {
         s->au_open = !au_end;  // AU boundaries stay right when storing resumes
+        s->skip_au = s->skip_to_key = false;
         return true;
+    }
+
+    // Frames that reference a refused NAL would decode to garbage, with no RTP
+    // loss for the client to notice: hold the stream until the next key frame
+    if (s->skip_au || (s->skip_to_key && kind == NAL_OTHER)) {
+        if (au_end) s->skip_au = false;
+        s->au_open = !au_end;
+        return true;
+    }
+    if (s->skip_to_key) {
+        s->skip_to_key = false;
+        au_start = true;  // whatever came first in this AU was dropped
     }
 
     if (au_start) flags |= RTSP_NAL_AU_START;
@@ -187,7 +200,12 @@ static bool push_nal(rtsp_stream_t *s, const uint8_t *nal, size_t size, uint64_t
     if (au_start && kind != NAL_OTHER) flags |= RTSP_NAL_KEY;
 
     uint32_t seq = s->next_seq;
-    if (!store(s, nal, size, pts, flags)) return false;
+    if (!store(s, nal, size, pts, flags)) {
+        s->skip_to_key = true;
+        s->skip_au = !au_end;
+        s->au_open = !au_end;
+        return false;
+    }
     if (au_start) s->au_seq = seq;
 
     // IRAP found after other NALs (e.g. SEI first): make its AU joinable
@@ -226,13 +244,10 @@ bool rtsp_stream_push(rtsp_stream_t *s, const uint8_t *data, size_t size, uint64
                     result &= push_nal(s, data + nal_start, next - nal_start, pts, last && frame_end, keep);
                 } else if (last && frame_end && s->au_open) {
                     s->au_open = false;  // empty trailing NAL: still close the AU
+                    s->skip_au = false;
                 }
                 pos = next;
             }
-        }
-        if (!result) {
-            // A dropped NAL breaks its AU: readers must not join or resume on it
-            s->au_open = !frame_end;
         }
     }
 

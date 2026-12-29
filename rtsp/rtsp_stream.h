@@ -62,6 +62,8 @@ typedef struct {
     bool     has_key;
     uint32_t au_seq;            // AU start of the AU being written
     bool     au_open;           // an AU is being written (no frame end seen yet)
+    bool     skip_au;           // a NAL of the current AU was refused: drop its other NALs
+    bool     skip_to_key;       // then drop every AU up to the next key frame
 
     rtsp_param_t vps, sps, pps; // latest parameter sets, for the SDP
 
@@ -80,6 +82,8 @@ void rtsp_stream_reset(rtsp_stream_t *s);
 // Producer side. Video: an Annex-B buffer holding one or more NALs;
 // frame_end marks the last buffer of a frame. Audio: one frame.
 // With store = false only the parameter sets are cached (no reader).
+// A NAL that does not fit returns false; what follows depends on it, so nothing
+// more is stored until the next key frame.
 bool rtsp_stream_push(rtsp_stream_t *s, const uint8_t *data, size_t size, uint64_t pts, bool frame_end, bool store);
 
 // Reader side, `lock` held: true if seq is still stored

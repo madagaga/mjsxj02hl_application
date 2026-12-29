@@ -8,7 +8,10 @@
 #include "./../logger/logger.h"
 #include "./../configs/configs.h"
 
-// Ring sizing: one GOP plus one second of margin at the configured bitrate
+// Ring sizing: one GOP plus one second of margin at the configured bitrate.
+// A NAL larger than half the ring is refused, so the largest ring is also what
+// lets every primary H.264 key frame in: its half (524288) exceeds the encoder's
+// own stream buffer (1920 * 1080 / 4 = 518400).
 #define RTSP_VIDEO_BUFFER_MIN   (128 * 1024)
 #define RTSP_VIDEO_BUFFER_MAX   (1024 * 1024)
 #define RTSP_AUDIO_BUFFER       (16 * 1024)   // G.711: 8 KB/s, 2 s
@@ -27,10 +30,12 @@ bool rtsp_is_enabled(int channel) {
     }
 }
 
-static uint32_t video_buffer(int bitrate_kbps, int rcmode) {
-    // Constant quality has no bounded bitrate: use the largest ring (it is only
-    // mapped while a client is connected).
-    if (rcmode == LOCALSDK_VIDEO_RCMODE_CONSTANT_QUALITY) return RTSP_VIDEO_BUFFER_MAX;
+static uint32_t video_buffer(int channel, int bitrate_kbps, int rcmode) {
+    // The average bitrate says nothing about one key frame: on a static, detailed
+    // scene the rate control spends nearly all of it there (300 KB seen at 1800
+    // kbps). Constant quality has no bounded bitrate at all. Use the largest ring
+    // for both (its pages are only backed while a client is connected).
+    if (channel == LOCALSDK_VIDEO_PRIMARY_CHANNEL || rcmode == LOCALSDK_VIDEO_RCMODE_CONSTANT_QUALITY) return RTSP_VIDEO_BUFFER_MAX;
     int gop_s = APP_CFG.video.gop > 0 ? APP_CFG.video.gop : 1;
     uint32_t size = (uint32_t)(bitrate_kbps > 0 ? bitrate_kbps : 1000) * 125 * (uint32_t)(gop_s + 1);
     if (size < RTSP_VIDEO_BUFFER_MIN) size = RTSP_VIDEO_BUFFER_MIN;
@@ -71,8 +76,8 @@ bool rtsp_init() {
             s->video = video_codec(primary ? APP_CFG.video.primary_type : APP_CFG.video.secondary_type);
             s->audio = audio_is_enabled(channel) ? RTSP_CODEC_PCMA : RTSP_CODEC_NONE;
             s->framerate = LOCALSDK_VIDEO_FRAMERATE;
-            s->video_buffer = primary ? video_buffer(APP_CFG.video.primary_bitrate, APP_CFG.video.primary_rcmode)
-                                      : video_buffer(APP_CFG.video.secondary_bitrate, APP_CFG.video.secondary_rcmode);
+            s->video_buffer = primary ? video_buffer(channel, APP_CFG.video.primary_bitrate, APP_CFG.video.primary_rcmode)
+                                      : video_buffer(channel, APP_CFG.video.secondary_bitrate, APP_CFG.video.secondary_rcmode);
             s->audio_buffer = RTSP_AUDIO_BUFFER;
             session_of[channel] = count++;
         }

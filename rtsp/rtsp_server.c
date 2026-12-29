@@ -1208,9 +1208,9 @@ void rtsp_server_stop(void) {
     // Stream rings are kept: encoder threads may still be pushing into them
 }
 
-// A video NAL the ring could not store (larger than half of it): clients lose a frame
-// and then wait for a key frame. Say why and ask the encoder for a fresh one, at most
-// once per second so an oversized stream cannot flood the encoder with requests.
+// A video NAL the ring could not store (larger than half of it): the stream stores
+// nothing more until the next key frame, so clients freeze. Say why and ask the encoder
+// for a fresh one, at most once per second so an oversized stream cannot flood it.
 static void video_push_failed(int session, size_t size) {
     static uint64_t last_ms = 0;
     uint64_t now = rtsp_now_ms();
