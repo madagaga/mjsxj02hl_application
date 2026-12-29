@@ -1695,11 +1695,22 @@ static void log_modules(const char *tag, const scene_params_t *p)
     LOGGER(LOGGER_LEVEL_INFO, "[scene] %s modules on:%s", tag, buf);
 }
 
+/* True for a table line at column 0: it starts with a digit or '-' and holds no
+   '=' (the 3DNRCount / 3DnrParam_N keys start with a digit too). */
+static int is_bare_continuation(const char *line)
+{
+    if (!(*line >= '0' && *line <= '9') && *line != '-')
+        return 0;
+    for (; *line && *line != '\n' && *line != ';'; line++)
+        if (*line == '=')
+            return 0;
+    return 1;
+}
+
 /* Reads an INI file the way libsceneauto's iniparser does: a value may continue
    on following lines that are NOT indented (the shipped scene INIs list gamma /
-   3DNR / CA tables that way). inih only accepts indented continuations, so every
-   line that starts with a digit or '-' at column 0 (never a key name) gets a tab
-   before parsing. */
+   3DNR / CA tables that way). inih only accepts indented continuations, so such
+   lines get a tab before parsing. */
 static int load_scene_ini(const char *path, void *user)
 {
     FILE *f = fopen(path, "rb");
@@ -1714,10 +1725,11 @@ static int load_scene_ini(const char *path, void *user)
     if (!in || !out) { free(in); free(out); fclose(f); return -1; }
     size_t n = fread(in, 1, (size_t)sz, f);
     fclose(f);
+    in[n] = '\0';
     size_t o = 0;
     int bol = 1;
     for (size_t i = 0; i < n; i++) {
-        if (bol && ((in[i] >= '0' && in[i] <= '9') || in[i] == '-'))
+        if (bol && is_bare_continuation(in + i))
             out[o++] = '\t';
         out[o++] = in[i];
         bol = (in[i] == '\n');

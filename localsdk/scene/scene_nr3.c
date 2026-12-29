@@ -144,6 +144,7 @@ void nr3_parse_key(scene_nr3_t *n, const char *name, char *value)
 void nr3_parse_end(scene_nr3_t *n)
 {
     HI_U32 rows = n->count < NR3_MAX_ROWS ? n->count : NR3_MAX_ROWS;
+    HI_U32 loaded = 0;
     for (HI_U32 i = 0; i < rows; i++) {
         HI_U16 *t[NR3_RAW_VALUES + 8];
         n->row_ok[i] = 0;
@@ -159,7 +160,15 @@ void nr3_parse_end(scene_nr3_t *n)
         for (int k = 0; k < NR3_RAW_VALUES; k++)
             *t[k] = s_raw[i][k];
         n->row_ok[i] = 1;
+        loaded++;
     }
+    /* nr3_apply() needs the rows around the current ISO and fails without a message
+       when they are missing: the VPSS then stays on its ISO-independent defaults. */
+    if (loaded == 0 || loaded < n->count)
+        LOGGER(LOGGER_LEVEL_WARNING, "[scene] 3DNR: %u of %u tables loaded, noise reduction may stay on defaults",
+               (unsigned)loaded, (unsigned)n->count);
+    else
+        LOGGER(LOGGER_LEVEL_INFO, "[scene] 3DNR: %u tables loaded", (unsigned)loaded);
 }
 
 /* ------------------------------------------------------------------------- */
